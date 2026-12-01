@@ -250,7 +250,13 @@
         var h = hub();
         if (h.wallet) return h;
         var d0 = DDCardHub.load();
-        DDCardHub.fund.genWallet(d0, ent().id);
+        var cid = ent().id;
+        /* 「仅开卡」通道新主体无卡台记录：演示自动开通（与后台「客户卡台」同库 dd-cardhub-v2） */
+        if (!DDCardHub.cust(d0, cid)) {
+            d0.customers.push({ id: cid, name: ent().name, country: '—', mgr: '待分配', status: 'on', products: ['vsg'], maxCards: 50, since: now().slice(0, 10), ovr: {}, scale: {},
+                xgd: { st: 'none' }, wsb: { id: 'WUA-' + (100200 + Math.floor(Math.random() * 700)), st: 'active', at: now().slice(0, 10) }, defPool: '', linked: true });
+        }
+        DDCardHub.fund.genWallet(d0, cid);
         DDCardHub.save(d0);
         return hub();
     }
@@ -274,7 +280,7 @@
             : '充值 / 资金池划转 / 消费 全量流水，可按类型筛选';
     }
     function render() {
-        var h = ensureWallet(), w = h.wallet, deps = h.deps || [];
+        var h = ensureWallet(), w = h.wallet || { addr: '—', chain: 'TRON · TRC-20', min: '10' }, deps = h.deps || [];
         var e = ent(), d = uc();
         document.getElementById('uc-ent').textContent = e.name;
         document.getElementById('uc-no').textContent = (h.wsb && h.wsb.id) ? h.wsb.id : ('U-' + String(e.id).toUpperCase().slice(0, 8));
@@ -534,10 +540,10 @@
             } }]
         });
     }
-    /* 企业卡：主体 KYB 检查 + 选择 KYC 申请人（<5 张）或新建 */
+    /* 企业卡：主体简版 KYB（未通过先补）+ 选择 KYC 申请人（<5 张）或新建 */
     function bizHolderStep() {
         var e = ent();
-        if (e.status !== 'active') { DDUI.toast('企业卡需主体先完成 KYB+KYC（当前主体：' + (e.status === 'review' ? '审核中' : '未完成') + '），请先在「KYB 认证」完成企业认证', 'error'); return; }
+        if (!(e.status === 'active' && e.kybCard === true)) { simpleKybForm(); return; }
         var d = uc();
         var av = holders(d).filter(function (h) { return h.st === 'approved'; });
         var rows = av.map(function (h) {
@@ -553,6 +559,65 @@
                 var hid = body.querySelector('#bh-holder').value;
                 if (!hid) { DDUI.toast('无可用申请人，请新建 KYC 申请人', 'error'); return; }
                 close(); cardParamForm('business', hid);
+            } }]
+        });
+    }
+    /* 简版企业 KYB（企业卡前置）：6 字段 + 5 份文件，提交即生效 */
+    function simpleKybForm() {
+        var e = ent();
+        var body =
+            '<p class="text-xs text-gray-400 mb-3">开通企业卡前需完成企业 KYB：上传公司营业执照、章程、地址证明、法人证件与法人自拍，并填写公司基本信息。</p>'
+            + '<div style="max-height:52vh;overflow-y:auto;padding-right:4px">'
+            + '<div class="ddui-field"><label class="ddui-label">公司名称</label><input class="ddui-input" id="kb-name" value="' + esc(e.name || '') + '"/></div>'
+            + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><div class="ddui-field"><label class="ddui-label">联系电话</label><input class="ddui-input" id="kb-tel" placeholder="+39 333 1234567"/></div>'
+            + '<div class="ddui-field"><label class="ddui-label">邮箱</label><input class="ddui-input" id="kb-email" type="email" placeholder="company@example.com"/></div></div>'
+            + '<div class="ddui-field"><label class="ddui-label">公司地址</label><input class="ddui-input" id="kb-addr" placeholder="Via Montenapoleone 8, Milano"/></div>'
+            + '<div class="ddui-field"><label class="ddui-label">公司营业范围</label><input class="ddui-input" id="kb-scope" placeholder="如：跨境电商、数字营销"/></div>'
+            + '<div class="ddui-field"><label class="ddui-label">业务介绍</label><textarea class="ddui-input" id="kb-intro" rows="3" placeholder="主营业务、客户群体、交易规模等"></textarea></div>'
+            + '<div class="ddui-field"><label class="ddui-label">企业文件（5 份必传）</label><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">'
+            + '<button class="ddui-input" id="kb-f1-btn" type="button" style="text-align:left;color:#9ca3af">＋ 公司营业执照</button>'
+            + '<button class="ddui-input" id="kb-f2-btn" type="button" style="text-align:left;color:#9ca3af">＋ 公司章程</button>'
+            + '<button class="ddui-input" id="kb-f3-btn" type="button" style="text-align:left;color:#9ca3af">＋ 地址证明</button>'
+            + '<button class="ddui-input" id="kb-f4-btn" type="button" style="text-align:left;color:#9ca3af">＋ 法人证件</button>'
+            + '<button class="ddui-input" id="kb-f5-btn" type="button" style="text-align:left;color:#9ca3af">＋ 法人自拍</button></div>'
+            + '<input type="file" id="kb-f1" accept=".jpg,.jpeg,.png,.pdf" style="display:none"/><input type="file" id="kb-f2" accept=".jpg,.jpeg,.png,.pdf" style="display:none"/><input type="file" id="kb-f3" accept=".jpg,.jpeg,.png,.pdf" style="display:none"/><input type="file" id="kb-f4" accept=".jpg,.jpeg,.png,.pdf" style="display:none"/><input type="file" id="kb-f5" accept=".jpg,.jpeg,.png" style="display:none"/></div>'
+            + '<p class="ddui-err" id="kb-err" style="display:none"></p></div>';
+        DDUI.modal({
+            title: '企业 KYB（简版）· ' + esc(e.name || ''), width: '640px',
+            body: body,
+            onOpen: function (bd) {
+                [['f1', '公司营业执照'], ['f2', '公司章程'], ['f3', '地址证明'], ['f4', '法人证件'], ['f5', '法人自拍']].forEach(function (x) {
+                    var inp = bd.querySelector('#kb-' + x[0]), btn = bd.querySelector('#kb-' + x[0] + '-btn');
+                    btn.onclick = function () { inp.click(); };
+                    inp.onchange = function () { btn.textContent = inp.files[0] ? '✓ ' + inp.files[0].name : '＋ ' + x[1]; btn.style.color = inp.files[0] ? '#16a34a' : '#9ca3af'; };
+                });
+            },
+            actions: [{ text: '取消' }, { text: '提交 KYB', type: 'primary', onClick: function (close, bd) {
+                var g = function (id) { return (bd.querySelector(id) || {}).value ? bd.querySelector(id).value.trim() : ''; };
+                var f = { name: g('#kb-name'), tel: g('#kb-tel'), email: g('#kb-email'), addr: g('#kb-addr'), scope: g('#kb-scope'), intro: g('#kb-intro') };
+                var files = ['f1', 'f2', 'f3', 'f4', 'f5'].map(function (x) { return (bd.querySelector('#kb-' + x).files[0] || {}).name || ''; });
+                function fail(m) { var er = bd.querySelector('#kb-err'); er.textContent = m; er.style.display = 'block'; }
+                if (f.name.length < 2) return fail('请填写公司名称');
+                if (!/^[\d+\s-]{6,20}$/.test(f.tel)) return fail('请输入正确的联系电话');
+                if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email)) return fail('请输入正确的邮箱');
+                if (!f.addr) return fail('请填写公司地址');
+                if (!f.scope) return fail('请填写公司营业范围');
+                if (f.intro.length < 10) return fail('业务介绍至少 10 个字');
+                if (files.some(function (x) { return !x; })) return fail('请上传全部 5 份企业文件（营业执照/章程/地址证明/法人证件/法人自拍）');
+                /* 生效：主体置 active + kybCard */
+                var l = DDEnt.all(), e2 = l.filter(function (x) { return x.id === e.id; })[0] || e;
+                e2.status = 'active'; e2.kybCard = true; e2.name = f.name;
+                try { localStorage.setItem('dd-entities-v1', JSON.stringify(l.indexOf(e2) > -1 ? l : l.concat([e2]))); } catch (err) {}
+                /* 留痕：后台开户队列（简版 · 提交即生效） */
+                try {
+                    var subs = JSON.parse(localStorage.getItem('dd-kyb-submissions-v1') || '[]');
+                    subs.push({ id: '', type: 'business', company: f.name, country: e2.country || '—', industry: f.scope, ts: now(), entId: e.id, channel: 'card', docs: ['营业执照', '公司章程', '地址证明', '法人证件', '法人自拍'] });
+                    localStorage.setItem('dd-kyb-submissions-v1', JSON.stringify(subs));
+                } catch (err) {}
+                var d = uc(); ucLog(d, '企业 KYB（简版）', 0, f.name + ' · 提交即生效'); ucWrite(d);
+                close();
+                DDUI.toast('企业 KYB 已完成，继续开通企业卡', 'success');
+                setTimeout(bizHolderStep, 400);
             } }]
         });
     }

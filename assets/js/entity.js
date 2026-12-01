@@ -7,8 +7,16 @@ window.DDEnt = (function () {
         { id: 'goden', name: 'Goden S.r.l.', country: '意大利', reg: 'MI-2633720', vat: 'IT66778899001', status: 'active' }
     ];
     function all() {
-        try { var l = JSON.parse(localStorage.getItem(KEY)); if (Array.isArray(l) && l.length) return l; } catch (e) {}
-        return SEED.slice();
+        var l = null;
+        try { l = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
+        if (!Array.isArray(l) || !l.length) l = SEED.slice();
+        /* 迁移：3 个演示主体已完成企业 KYB（U 卡企业卡免再验）；新主体无 kybCard 标记需走简版 KYB */
+        var changed = false;
+        l.forEach(function (e) {
+            if ((e.id === 'flash' || e.id === 'fast' || e.id === 'goden') && e.kybCard === undefined) { e.kybCard = true; changed = true; }
+        });
+        if (changed) save(l);
+        return l;
     }
     function save(l) { try { localStorage.setItem(KEY, JSON.stringify(l)); } catch (e) {} }
     function cur() { try { return localStorage.getItem(CUR) || all()[0].id; } catch (e) { return all()[0].id; } }

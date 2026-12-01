@@ -96,6 +96,7 @@
 </div>
 </div>
 <script src="assets/js/ui.js"></script>
+<script src="assets/js/entity.js"></script>
 <script src="assets/js/auth.js"></script>
 <script>
 var regType = 'personal';
@@ -165,9 +166,18 @@ function doRegister(e) {
         return DDAuth.login(email, pwd);
     }), '注册成功，请完成实名认证').then(function () {
         var demoQ = '?demo=1'; /* 演示站默认传导 demo 模式（开户向导自动填数） */
-        /* xgd → 企业开户向导；card 仅开卡：个人卡直达 U 卡页开卡（简单 KYC），企业卡先完成 KYB+KYC 向导 */
+        /* xgd → 企业开户向导；card 仅开卡：个人卡直达 U 卡页开卡（简单 KYC），企业卡创建主体后走简版 KYB 开卡 */
+        if (regChannel === 'card' && regType === 'business') {
+            try {
+                var l = window.DDEnt ? DDEnt.all() : [];
+                var nid = 'ent-' + Date.now().toString(36);
+                l.push({ id: nid, name: company, country: '—', reg: '—', vat: '—', status: 'pending' });
+                localStorage.setItem('dd-entities-v1', JSON.stringify(l));
+                localStorage.setItem('dd-entity-cur', nid);
+            } catch (err) {}
+        }
         var target = regChannel === 'xgd' ? 'xgd.html'
-            : regChannel === 'card' ? (regType === 'business' ? 'kyb.html' : 'u-card.html?open=personal')
+            : regChannel === 'card' ? (regType === 'business' ? 'u-card.html?open=business' : 'u-card.html?open=personal')
             : (regType === 'business' ? 'kyb.html' : 'kyc.html');
         setTimeout(function () { location.href = target + (target.indexOf('?') > -1 ? (demoQ ? '&demo=1' : '') : demoQ); }, 500);
     }).catch(function () { regErr('注册失败，请重试'); });
