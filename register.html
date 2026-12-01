@@ -164,7 +164,7 @@ function doRegister(e) {
     DDUI.busy(btn, DDAuth.register(email, pwd).then(function () {
         return DDAuth.login(email, pwd);
     }), '注册成功，请完成实名认证').then(function () {
-        var demoQ = /[?&]demo=1\b/.test(location.search) ? '?demo=1' : '';
+        var demoQ = '?demo=1'; /* 演示站默认传导 demo 模式（开户向导自动填数） */
         /* xgd → 企业开户向导；card 仅开卡：个人卡直达 U 卡页开卡（简单 KYC），企业卡先完成 KYB+KYC 向导 */
         var target = regChannel === 'xgd' ? 'xgd.html'
             : regChannel === 'card' ? (regType === 'business' ? 'kyb.html' : 'u-card.html?open=personal')
@@ -174,8 +174,8 @@ function doRegister(e) {
     return false;
 }
 
-/* 演示模式：?demo=1 自动填入注册信息，点击「立即注册」即可进入开户向导 */
-if (/[?&]demo=1\b/.test(location.search)) {
+/* 演示站默认预填测试数据，点击「立即注册」即可进入开户向导 */
+(function prefillDemo() {
     document.getElementById('reg-email').value = 'xiaohan@dingdangpay.com';
     document.getElementById('reg-company').value = 'Flash Commerce S.r.l.';
     document.getElementById('reg-cc').value = '+86';
@@ -183,8 +183,8 @@ if (/[?&]demo=1\b/.test(location.search)) {
     document.getElementById('reg-code').value = '888888';
     document.getElementById('reg-password').value = 'Dingdang@2026';
     document.getElementById('terms').checked = true;
-    setTimeout(function () { DDUI.toast('演示数据已填入，点击「立即注册」进入开户向导', 'success'); }, 300);
-}
+    setTimeout(function () { DDUI.toast('测试数据已填入，点击「立即注册」进入开户向导', 'success'); }, 300);
+})();
 setChannel(regChannel);
 </script>
 <script src="assets/js/i18n.js"></script>
