@@ -13,8 +13,9 @@ window.DDEnt = (function () {
     function save(l) { try { localStorage.setItem(KEY, JSON.stringify(l)); } catch (e) {} }
     function cur() { try { return localStorage.getItem(CUR) || all()[0].id; } catch (e) { return all()[0].id; } }
     function obUrl(entId) {
-        var ch = 'sokin';
-        try { ch = localStorage.getItem('dd-ob-channel') || 'sokin'; } catch (e) {}
+        var ch = 'xgd';
+        try { ch = localStorage.getItem('dd-ob-channel') || 'xgd'; } catch (e) {}
+        /* xgd=欧洲英国本地银行账户（XGD 企业向导）；card=仅开卡（企业卡先完成 KYB 向导） */
         return (ch === 'xgd' ? 'xgd.html' : 'kyb.html') + '?ent=' + entId;
     }
     function current() {

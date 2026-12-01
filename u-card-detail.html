@@ -146,9 +146,14 @@
             { id: 'UP-02', ent: 'flash', name: '采购备用 USDT 池', bal: 5000, monthLimit: 10000, spentM: 0, alert: 1000, frozen: false, ts: '2026-11-20', note: '' }
         ],
         cards: [
-            { no: '5399 **** **** 2066', ent: 'flash', brand: 'Visa', type: 'online', pool: 'UP-01', limit: 8000, limitTx: 2000, limitDay: 4000, frozen: false, owner: 'U-02', ts: '2026-11-06' },
-            { no: '5399 **** **** 7813', ent: 'flash', brand: 'Mastercard', type: 'online', pool: 'UP-01', limit: 15000, limitTx: 5000, limitDay: 8000, frozen: false, owner: 'U-03', ts: '2026-11-09' },
-            { no: '5399 **** **** 3350', ent: 'flash', brand: 'Visa', type: 'offline', pool: 'UP-02', limit: 3000, limitTx: 1000, limitDay: 2000, frozen: false, owner: '', ts: '2026-11-21' }
+            { no: '5399 **** **** 2066', ent: 'flash', brand: 'Visa', type: 'online', cardKind: 'personal', holder: 'UH-01', pool: 'UP-01', limit: 8000, limitTx: 2000, limitDay: 4000, frozen: false, owner: 'U-02', ts: '2026-11-06' },
+            { no: '5399 **** **** 7813', ent: 'flash', brand: 'Mastercard', type: 'online', cardKind: 'business', holder: 'UH-02', pool: 'UP-01', limit: 15000, limitTx: 5000, limitDay: 8000, frozen: false, owner: 'U-03', ts: '2026-11-09' },
+            { no: '5399 **** **** 3350', ent: 'flash', brand: 'Visa', type: 'offline', cardKind: 'personal', holder: 'UH-03', pool: 'UP-02', limit: 3000, limitTx: 1000, limitDay: 2000, frozen: false, owner: '', ts: '2026-11-21' }
+        ],
+        holders: [
+            { id: 'UH-01', ent: 'flash', kind: 'personal', name: '陈晓', email: 'chenxiao@flashcommerce.it', cc: '+44', phone: '7445351907', country: '英国', city: '伦敦市', zip: 'E14 5RE', addr: '30 Churchill Place', nationality: '中国', ssn: '', idType: '护照', idNo: 'E12345678', idIssue: '2019-09-20', idExpiry: '2029-09-20', docFront: 'passport_front.jpg', docBack: 'passport_back.jpg', selfie: 'selfie.jpg', st: 'approved', reason: '', ts: '2026-11-06 10:22' },
+            { id: 'UH-02', ent: 'flash', kind: 'business', name: 'Maria Rossi', email: 'maria.rossi@flashcommerce.it', cc: '+39', phone: '3331234567', country: '意大利', city: '米兰', zip: '20121', addr: 'Via Montenapoleone 8', nationality: '意大利', ssn: '', idType: '护照', idNo: 'YA8765432', idIssue: '2020-03-15', idExpiry: '2030-03-15', docFront: 'passport_front.jpg', docBack: 'passport_back.jpg', selfie: 'selfie.jpg', st: 'approved', reason: '', ts: '2026-11-09 14:05' },
+            { id: 'UH-03', ent: 'flash', kind: 'personal', name: 'Paolo Bianchi', email: 'paolo.b@fastdiscount.it', cc: '+39', phone: '3209876543', country: '意大利', city: '罗马', zip: '00185', addr: 'Via Nazionale 12', nationality: '意大利', ssn: '', idType: '身份证', idNo: 'CA12345BB', idIssue: '2021-06-01', idExpiry: '2031-06-01', docFront: 'id_front.jpg', docBack: 'id_back.jpg', selfie: 'selfie.jpg', st: 'approved', reason: '', ts: '2026-11-21 09:40' }
         ],
         log: [
             { t: '2026-11-05 09:02', ent: 'flash', type: '创建资金池', amt: 30000, note: '广告投放 USDT 池（UP-01）' },
@@ -165,6 +170,16 @@
     function ucWrite(d) { localStorage.setItem(UC_KEY, JSON.stringify(d)); }
     function card() { return uc().cards.filter(function (x) { return x.no === no && x.ent === ent().id; })[0]; }
     function poolOf(d, id) { return d.pools.filter(function (p) { return p.id === id && p.ent === ent().id; })[0] || null; }
+    function holderOf(d, id) { return (d.holders || []).filter(function (h) { return h.id === id && h.ent === ent().id; })[0] || null; }
+    /* 卡状态：frozen > rejected > kyc(审核中) > active */
+    function cardSt(d, c) {
+        if (c.frozen) return 'frozen';
+        var h = holderOf(d, c.holder);
+        if (h && h.st === 'rejected') return 'rejected';
+        if (h && h.st === 'approved') return 'active';
+        return 'kyc';
+    }
+    var CARD_ST = { active: ['正常', 'bg-green-50 text-green-600'], kyc: ['KYC 审核中', 'bg-yellow-50 text-yellow-600'], rejected: ['KYC 已拒绝', 'bg-red-50 text-red-500'], frozen: ['已冻结', 'bg-red-50 text-red-500'] };
     function ucLog(d, type, amt, note) { d.log.unshift({ t: now(), ent: ent().id, type: type, amt: amt, note: note }); d.log = d.log.slice(0, 100); }
     function now() { var d = new Date(); function p(n) { return String(n).padStart(2, '0'); } return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()); }
 
@@ -339,16 +354,23 @@
                     : '<button class="flex-1 text-xs font-bold border border-gray-200 rounded-8 py-1.5 text-gray-600 hover:border-dark transition-colors" id="cd-wa" type="button"> 绑定 Apple Pay</button><button class="flex-1 text-xs font-bold border border-gray-200 rounded-8 py-1.5 text-gray-600 hover:border-dark transition-colors" id="cd-wg" type="button">■ 绑定 Google Pay</button>')
                 + '</div></div>';
         }
+        var h = holderOf(d, c.holder);
+        var st = cardSt(d, c), stc = CARD_ST[st];
+        var kycRow = h
+            ? kvRow('KYC 持卡人', esc(h.name) + ' <span class="text-xs text-gray-400">（' + h.id + ' · ' + (h.kind === 'business' ? '企业' : '个人') + ' KYC）</span>')
+            + kvRow('KYC 状态', h.st === 'approved' ? '<span class="text-green-600">已通过</span>' : h.st === 'rejected' ? '<span class="text-red-500">已拒绝' + (h.reason ? ' · ' + esc(h.reason) : '') + '</span>' : '<span class="text-yellow-600">平台审核中</span>')
+            : kvRow('KYC 持卡人', '<span class="text-gray-300">未绑定</span>');
         return head
             + '<div class="p-5">'
             + kvRow('绑定资金池', '<a class="text-accent2 hover:underline" href="u-card.html?tab=pools">' + (p ? esc(p.name) : '未绑定') + '</a>')
             + kvRow('卡组织', c.brand === 'Visa' ? '<span class="italic font-extrabold" style="color:#1A1F71">VISA</span>' : '<span class="font-extrabold" style="color:#EB001B">Master</span><span class="font-extrabold" style="color:#F79E1B">card</span>')
-            + kvRow('类型', c.type === 'offline' ? '线下消费卡 · 支持 Apple Pay / Google Pay' : '线上付款卡 · 仅线上消费')
+            + kvRow('类型', (c.cardKind === 'business' ? '企业卡' : '个人卡') + ' · ' + (c.type === 'offline' ? '线下消费卡 · 支持 Apple Pay / Google Pay' : '线上付款卡 · 仅线上消费'))
             + kvRow('格式', '虚拟卡 · USDT')
+            + kycRow
             + '<div class="py-2.5 border-b border-gray-50">' + limRows + '</div>'
             + kvRow('本月消费', fmt(spend) + ' USDT')
             + kvRow('关联人员', c.owner ? esc(DDTeam.name(c.owner)) : '<span class="text-gray-300">未关联</span>')
-            + kvRow('状态', c.frozen ? '<span class="text-red-500">已冻结</span>' : '<span class="text-green-600">正常</span>')
+            + kvRow('状态', '<span class="' + (st === 'active' ? 'text-green-600' : st === 'kyc' ? 'text-yellow-600' : 'text-red-500') + '">' + stc[0] + '</span>')
             + walletRow
             + '</div>';
     }
@@ -389,9 +411,8 @@
             return;
         }
         var d = uc(), p = poolOf(d, c.pool);
-        var stPill = c.frozen
-            ? '<span class="px-2.5 py-1 rounded-full bg-red-50 text-red-500 text-xs font-bold align-middle">已冻结</span>'
-            : '<span class="px-2.5 py-1 rounded-full bg-green-50 text-green-600 text-xs font-bold align-middle">正常</span>';
+        var st = cardSt(d, c), stc = CARD_ST[st];
+        var stPill = '<span class="px-2.5 py-1 rounded-full ' + stc[1] + ' text-xs font-bold align-middle">' + stc[0] + '</span>';
         root.innerHTML =
             '<div class="flex flex-wrap items-end justify-between gap-4"><div>'
             + '<a href="u-card.html" class="text-xs text-gray-400 hover:text-dark transition-colors">← 返回 U 卡列表</a>'
@@ -400,7 +421,7 @@
             + '<div class="flex flex-wrap gap-2">'
             + '<button class="px-4 py-2 text-sm font-bold border border-gray-200 rounded-8 hover:border-dark transition-colors" id="cd-info">查看卡信息</button>'
             + '<button class="px-4 py-2 text-sm font-bold border border-gray-200 rounded-8 hover:border-dark transition-colors" id="cd-owner">关联人员</button>'
-            + '<button class="px-4 py-2 text-sm font-bold rounded-8 transition-colors ' + (c.frozen ? 'bg-green-500 text-white hover:bg-green-600' : 'bg-red-500 text-white hover:bg-red-600') + '" id="cd-freeze">' + (c.frozen ? '解冻卡片' : '冻结卡片') + '</button>'
+            + (st === 'active' || st === 'frozen' ? '<button class="px-4 py-2 text-sm font-bold rounded-8 transition-colors ' + (c.frozen ? 'bg-green-500 text-white hover:bg-green-600' : 'bg-red-500 text-white hover:bg-red-600') + '" id="cd-freeze">' + (c.frozen ? '解冻卡片' : '冻结卡片') + '</button>' : '')
             + '<button class="bg-primary text-dark font-bold px-4 py-2 rounded-8 hover:shadow-lg transition-all active:scale-[0.98] text-sm" id="cd-dl">下载流水 CSV</button>'
             + '</div></div>'
 
@@ -425,7 +446,8 @@
             DD2FA.require('查看卡信息', function () { revealed = true; render(); DDUI.toast('已通过验证，卡信息已展示', 'success'); });
         };
         document.getElementById('cd-owner').onclick = function () { actOwner(card()); };
-        document.getElementById('cd-freeze').onclick = function () { actFreeze(card()); };
+        var fz = document.getElementById('cd-freeze');
+        if (fz) fz.onclick = function () { actFreeze(card()); };
         document.getElementById('cd-dl').onclick = function () { downloadCsv(card()); };
         bindInfo(c);
     }

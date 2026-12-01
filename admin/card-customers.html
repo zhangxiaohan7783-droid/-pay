@@ -48,6 +48,10 @@ body { font-family: 'Inter', 'PingFang SC', -apple-system, sans-serif; color: #3
 <th class="text-left py-3 px-4 text-xs font-semibold text-gray-400">客户</th><th class="text-left py-3 px-4 text-xs font-semibold text-gray-400">XGD 伞账户</th><th class="text-left py-3 px-4 text-xs font-semibold text-gray-400">WasabiCard 伞账户</th><th class="text-left py-3 px-4 text-xs font-semibold text-gray-400">虚拟卡功能</th><th class="text-left py-3 px-4 text-xs font-semibold text-gray-400">开通卡种</th><th class="text-left py-3 px-4 text-xs font-semibold text-gray-400">费率</th><th class="text-right py-3 px-4 text-xs font-semibold text-gray-400">卡可用余额</th><th class="text-right py-3 px-4 text-xs font-semibold text-gray-400">本月交易额</th><th class="text-right py-3 px-4 text-xs font-semibold text-gray-400">本月利润</th><th class="text-left py-3 px-4 text-xs font-semibold text-gray-400">操作</th>
 </tr></thead><tbody id="cc-tb"></tbody></table></div>
 </div>
+<div class="bg-white rounded-8 custom-shadow p-6"><div class="flex justify-between items-center mb-2"><h3 class="font-bold">U 卡持卡人 KYC 审批</h3><span class="text-xs text-gray-400">客户端「仅开卡」提交的 KYC · 个人卡一人一卡 · 企业卡每个 KYC 最多 5 张</span></div>
+<div class="overflow-x-auto"><table class="w-full min-w-[1080px]"><thead class="bg-gray-50/80"><tr>
+<th class="text-left py-3 px-4 text-xs font-semibold text-gray-400">持卡人</th><th class="text-left py-3 px-4 text-xs font-semibold text-gray-400">主体</th><th class="text-left py-3 px-4 text-xs font-semibold text-gray-400">类型</th><th class="text-left py-3 px-4 text-xs font-semibold text-gray-400">证件</th><th class="text-left py-3 px-4 text-xs font-semibold text-gray-400">联系方式</th><th class="text-left py-3 px-4 text-xs font-semibold text-gray-400">名下卡</th><th class="text-left py-3 px-4 text-xs font-semibold text-gray-400">提交时间</th><th class="text-left py-3 px-4 text-xs font-semibold text-gray-400">状态</th><th class="text-left py-3 px-4 text-xs font-semibold text-gray-400">操作</th>
+</tr></thead><tbody id="kyc-tb"></tbody></table></div></div>
 <div class="bg-white rounded-8 custom-shadow p-6"><div class="flex justify-between items-center mb-2"><h3 class="font-bold">开通与定价操作记录</h3><span class="text-xs text-gray-400">最近 12 条 · 全量见审计日志</span></div><div id="cc-log"></div></div>
 
 </div>
@@ -168,6 +172,57 @@ var sr=document.getElementById('rc-side-role');if(sr)sr.textContent=RC.ROLES[RC.
     }; });
   }
   document.getElementById('cc-st').onchange = function () { STF = this.value; draw(); };
+
+  /* ---------- U 卡持卡人 KYC 审批（客户端 dd-ucard-v1） ---------- */
+  function ucRead() { try { return JSON.parse(localStorage.getItem('dd-ucard-v1')) || { pools: [], cards: [], holders: [], log: [] }; } catch (e) { return { pools: [], cards: [], holders: [], log: [] }; } }
+  function ucWrite(u) { localStorage.setItem('dd-ucard-v1', JSON.stringify(u)); }
+  function entName(id) {
+    try { var l = JSON.parse(localStorage.getItem('dd-entities-v1') || '[]'); var e = l.find(function (x) { return x.id === id; }); return e ? e.name : id; } catch (e) { return id; }
+  }
+  function drawKyc() {
+    var u = ucRead(), tb = document.getElementById('kyc-tb');
+    var list = (u.holders || []).slice().sort(function (a, b) { return a.st === 'pending' ? -1 : b.st === 'pending' ? 1 : (a.ts < b.ts ? 1 : -1); });
+    if (!list.length) { tb.innerHTML = '<tr><td colspan="9" class="py-8 text-center text-sm text-gray-400">暂无 KYC 提交</td></tr>'; return; }
+    var ST = { pending: '<span class="px-2 py-0.5 rounded-full text-xs font-bold bg-yellow-50 text-yellow-600">待审核</span>', approved: '<span class="px-2 py-0.5 rounded-full text-xs font-bold bg-green-50 text-green-600">已通过</span>', rejected: '<span class="px-2 py-0.5 rounded-full text-xs font-bold bg-red-50 text-red-500">已拒绝</span>' };
+    tb.innerHTML = list.map(function (h) {
+      var nc = u.cards.filter(function (c) { return c.holder === h.id; }).length;
+      return '<tr class="hover:bg-gray-50/60">'
+        + '<td class="py-2.5 px-4 text-sm border-t border-gray-50 font-bold">' + esc(h.name) + '<span class="block text-xs text-gray-400 font-normal">' + h.id + '</span></td>'
+        + '<td class="py-2.5 px-4 text-sm border-t border-gray-50">' + esc(entName(h.ent)) + '</td>'
+        + '<td class="py-2.5 px-4 text-sm border-t border-gray-50">' + (h.kind === 'business' ? '企业卡 KYC' : '个人卡 KYC') + '</td>'
+        + '<td class="py-2.5 px-4 text-sm border-t border-gray-50">' + esc(h.idType) + ' ' + esc(h.idNo) + '<span class="block text-xs text-gray-400">' + esc(h.idIssue) + ' ~ ' + esc(h.idExpiry) + '</span></td>'
+        + '<td class="py-2.5 px-4 text-sm border-t border-gray-50 text-xs">' + esc(h.email) + '<span class="block text-gray-400">' + esc(h.cc + ' ' + h.phone) + ' · ' + esc(h.country + ' ' + h.city) + '</span></td>'
+        + '<td class="py-2.5 px-4 text-sm border-t border-gray-50">' + nc + ' 张</td>'
+        + '<td class="py-2.5 px-4 text-sm border-t border-gray-50 text-xs text-gray-400">' + esc(h.ts) + '</td>'
+        + '<td class="py-2.5 px-4 text-sm border-t border-gray-50">' + ST[h.st] + (h.reason ? '<span class="block text-xs text-red-400">' + esc(h.reason) + '</span>' : '') + '</td>'
+        + '<td class="py-2.5 px-4 text-sm border-t border-gray-50 whitespace-nowrap">'
+        + (h.st === 'pending'
+            ? '<button class="text-xs font-bold text-green-600 hover:underline mr-2" data-kok="' + h.id + '" type="button">通过</button><button class="text-xs font-bold text-red-500 hover:underline" data-kno="' + h.id + '" type="button">拒绝</button>'
+            : '<span class="text-xs text-gray-300">—</span>')
+        + '</td></tr>';
+    }).join('');
+    tb.querySelectorAll('[data-kok]').forEach(function (b) { b.onclick = function () {
+      DDUI.confirm('KYC 通过', '确认通过该持卡人的 KYC？其名下 KYC 审核中的 U 卡将立即可消费。', function () {
+        var u2 = ucRead(), h = u2.holders.find(function (x) { return x.id === b.dataset.kok; });
+        h.st = 'approved'; h.reason = '';
+        alog('KYC 通过', h.name + '（' + h.id + '）', entName(h.ent));
+        ucWrite(u2); drawKyc(); DDUI.toast('已通过 ' + h.name + ' 的 KYC', 'success');
+      }, '通过');
+    }; });
+    tb.querySelectorAll('[data-kno]').forEach(function (b) { b.onclick = function () {
+      DDUI.modal({ title: '拒绝 KYC', width: 420,
+        body: '<div class="ddui-field"><label class="ddui-label">拒绝理由（回显客户端）</label><input class="ddui-input" id="kno-r" placeholder="如：证件照片模糊，请重新上传"/></div>',
+        actions: [{ text: '取消' }, { text: '确认拒绝', type: 'primary', onClick: function (close, body) {
+          var r = body.querySelector('#kno-r').value.trim();
+          if (!r) { DDUI.toast('请填写拒绝理由', 'error'); return; }
+          var u2 = ucRead(), h = u2.holders.find(function (x) { return x.id === b.dataset.kno; });
+          h.st = 'rejected'; h.reason = r;
+          alog('KYC 拒绝', h.name + '（' + h.id + '）', r);
+          ucWrite(u2); close(); drawKyc(); DDUI.toast('已拒绝', 'success');
+        } }] });
+    }; });
+  }
+  drawKyc();
   draw();
 })();
 

@@ -33,13 +33,13 @@
 <div class="mb-6">
 <p class="text-sm font-bold text-dark mb-3">选择开户通道</p>
 <div class="grid grid-cols-2 gap-3" id="channel-cards">
-<button class="text-left p-4 rounded-8 border-2 transition-all chan-card" data-ch="sokin" onclick="setChannel('sokin')" type="button">
-<div class="flex items-center gap-2 mb-1"><iconify-icon class="text-lg text-accent2" icon="solar:global-bold"></iconify-icon><span class="font-bold text-dark text-sm">Sokin 开户版</span></div>
-<p class="text-xs text-gray-400 leading-relaxed">全球收付款账户<br/>支持个人 / 企业</p>
-</button>
 <button class="text-left p-4 rounded-8 border-2 transition-all chan-card" data-ch="xgd" onclick="setChannel('xgd')" type="button">
-<div class="flex items-center gap-2 mb-1"><iconify-icon class="text-lg text-accent1" icon="solar:buildings-bold"></iconify-icon><span class="font-bold text-dark text-sm">XGD 开户版</span></div>
-<p class="text-xs text-gray-400 leading-relaxed">XGD Europe 卢森堡持牌<br/>仅企业客户</p>
+<div class="flex items-center gap-2 mb-1"><iconify-icon class="text-lg text-accent1" icon="solar:buildings-bold"></iconify-icon><span class="font-bold text-dark text-sm">欧洲英国本地银行账户</span></div>
+<p class="text-xs text-gray-400 leading-relaxed">XGD Europe 持牌 · 收款汇款<br/>法币/加密币兑换 · 仅企业客户</p>
+</button>
+<button class="text-left p-4 rounded-8 border-2 transition-all chan-card" data-ch="card" onclick="setChannel('card')" type="button">
+<div class="flex items-center gap-2 mb-1"><iconify-icon class="text-lg text-accent2" icon="solar:card-bold"></iconify-icon><span class="font-bold text-dark text-sm">仅开卡</span></div>
+<p class="text-xs text-gray-400 leading-relaxed">WasabiCard U 卡 · USDT 充值卡<br/>个人卡 / 企业卡 · 开卡需 KYC</p>
 </button>
 </div>
 </div>
@@ -99,9 +99,9 @@
 <script src="assets/js/auth.js"></script>
 <script>
 var regType = 'personal';
-/* 开户通道：sokin / xgd；默认读后台设置 dd-ob-channel */
-var regChannel = 'sokin';
-try { regChannel = localStorage.getItem('dd-ob-channel') === 'xgd' ? 'xgd' : 'sokin'; } catch (e) {}
+/* 开户通道：xgd（欧洲英国本地银行账户，仅企业） / card（仅开卡，WasabiCard U 卡，个人或企业）；默认读后台设置 dd-ob-channel */
+var regChannel = 'xgd';
+try { var _ch = localStorage.getItem('dd-ob-channel'); regChannel = (_ch === 'card' || _ch === 'xgd') ? _ch : 'xgd'; } catch (e) {}
 function setChannel(ch) {
     regChannel = ch;
     document.querySelectorAll('.chan-card').forEach(function (c) {
@@ -110,8 +110,9 @@ function setChannel(ch) {
         c.style.background = on ? '#FFFBEA' : '#fff';
     });
     if (ch === 'xgd') switchRegTab('business');
+    if (ch === 'card') switchRegTab('personal'); /* 仅开卡默认个人卡，可切企业卡 */
     document.getElementById('tab-personal').style.display = ch === 'xgd' ? 'none' : '';
-    document.getElementById('reg-submit').textContent = ch === 'xgd' ? '立即注册（XGD 开户通道）' : '立即注册';
+    document.getElementById('reg-submit').textContent = ch === 'xgd' ? '立即注册（欧洲英国本地银行账户）' : ch === 'card' ? '立即注册（仅开卡 · U 卡）' : '立即注册';
 }
 function switchRegTab(t) {
     if (regChannel === 'xgd') t = 'business';
@@ -164,8 +165,11 @@ function doRegister(e) {
         return DDAuth.login(email, pwd);
     }), '注册成功，请完成实名认证').then(function () {
         var demoQ = /[?&]demo=1\b/.test(location.search) ? '?demo=1' : '';
-        var target = regChannel === 'xgd' ? 'xgd.html' : (regType === 'business' ? 'kyb.html' : 'kyc.html');
-        setTimeout(function () { location.href = target + demoQ; }, 500);
+        /* xgd → 企业开户向导；card 仅开卡：个人卡直达 U 卡页开卡（简单 KYC），企业卡先完成 KYB+KYC 向导 */
+        var target = regChannel === 'xgd' ? 'xgd.html'
+            : regChannel === 'card' ? (regType === 'business' ? 'kyb.html' : 'u-card.html?open=personal')
+            : (regType === 'business' ? 'kyb.html' : 'kyc.html');
+        setTimeout(function () { location.href = target + (target.indexOf('?') > -1 ? (demoQ ? '&demo=1' : '') : demoQ); }, 500);
     }).catch(function () { regErr('注册失败，请重试'); });
     return false;
 }

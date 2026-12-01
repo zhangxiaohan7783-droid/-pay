@@ -186,9 +186,14 @@
                 { id: 'UP-02', ent: 'flash', name: '采购备用 USDT 池', bal: 5000, monthLimit: 10000, spentM: 0, alert: 1000, frozen: false, ts: '2026-11-20', note: '' }
             ],
             cards: [
-                { no: '5399 **** **** 2066', ent: 'flash', brand: 'Visa', type: 'online', pool: 'UP-01', limit: 8000, limitTx: 2000, limitDay: 4000, frozen: false, owner: 'U-02', ts: '2026-11-06' },
-                { no: '5399 **** **** 7813', ent: 'flash', brand: 'Mastercard', type: 'online', pool: 'UP-01', limit: 15000, limitTx: 5000, limitDay: 8000, frozen: false, owner: 'U-03', ts: '2026-11-09' },
-                { no: '5399 **** **** 3350', ent: 'flash', brand: 'Visa', type: 'offline', pool: 'UP-02', limit: 3000, limitTx: 1000, limitDay: 2000, frozen: false, owner: '', ts: '2026-11-21' }
+                { no: '5399 **** **** 2066', ent: 'flash', brand: 'Visa', type: 'online', cardKind: 'personal', holder: 'UH-01', pool: 'UP-01', limit: 8000, limitTx: 2000, limitDay: 4000, frozen: false, owner: 'U-02', ts: '2026-11-06' },
+                { no: '5399 **** **** 7813', ent: 'flash', brand: 'Mastercard', type: 'online', cardKind: 'business', holder: 'UH-02', pool: 'UP-01', limit: 15000, limitTx: 5000, limitDay: 8000, frozen: false, owner: 'U-03', ts: '2026-11-09' },
+                { no: '5399 **** **** 3350', ent: 'flash', brand: 'Visa', type: 'offline', cardKind: 'personal', holder: 'UH-03', pool: 'UP-02', limit: 3000, limitTx: 1000, limitDay: 2000, frozen: false, owner: '', ts: '2026-11-21' }
+            ],
+            holders: [
+                { id: 'UH-01', ent: 'flash', kind: 'personal', name: '陈晓', email: 'chenxiao@flashcommerce.it', cc: '+44', phone: '7445351907', country: '英国', city: '伦敦市', zip: 'E14 5RE', addr: '30 Churchill Place', nationality: '中国', ssn: '', idType: '护照', idNo: 'E12345678', idIssue: '2019-09-20', idExpiry: '2029-09-20', docFront: 'passport_front.jpg', docBack: 'passport_back.jpg', selfie: 'selfie.jpg', st: 'approved', reason: '', ts: '2026-11-06 10:22' },
+                { id: 'UH-02', ent: 'flash', kind: 'business', name: 'Maria Rossi', email: 'maria.rossi@flashcommerce.it', cc: '+39', phone: '3331234567', country: '意大利', city: '米兰', zip: '20121', addr: 'Via Montenapoleone 8', nationality: '意大利', ssn: '', idType: '护照', idNo: 'YA8765432', idIssue: '2020-03-15', idExpiry: '2030-03-15', docFront: 'passport_front.jpg', docBack: 'passport_back.jpg', selfie: 'selfie.jpg', st: 'approved', reason: '', ts: '2026-11-09 14:05' },
+                { id: 'UH-03', ent: 'flash', kind: 'personal', name: 'Paolo Bianchi', email: 'paolo.b@fastdiscount.it', cc: '+39', phone: '3209876543', country: '意大利', city: '罗马', zip: '00185', addr: 'Via Nazionale 12', nationality: '意大利', ssn: '', idType: '身份证', idNo: 'CA12345BB', idIssue: '2021-06-01', idExpiry: '2031-06-01', docFront: 'id_front.jpg', docBack: 'id_back.jpg', selfie: 'selfie.jpg', st: 'approved', reason: '', ts: '2026-11-21 09:40' }
             ],
             log: [
                 { t: '2026-11-05 09:02', ent: 'flash', type: '创建资金池', amt: 30000, note: '广告投放 USDT 池（UP-01）' },
@@ -209,10 +214,33 @@
     function poolSum(d) { var s = 0; myPools(d).forEach(function (p) { s += p.bal; }); return s; }
     function ucLog(d, type, amt, note) { d.log.unshift({ t: now(), ent: ent().id, type: type, amt: amt, note: note }); d.log = d.log.slice(0, 100); }
 
-    /* ---------- 卡可用额度 = min(卡月限额, 池余额, 池月度剩余)；卡/池冻结为 0 ---------- */
+    /* ---------- 持卡人（KYC 申请人） ---------- */
+    function holders(d) { return (d.holders || []).filter(function (h) { return h.ent === ent().id; }); }
+    function holderOf(d, id) { return (d.holders || []).filter(function (h) { return h.id === id && h.ent === ent().id; })[0] || null; }
+    function holderCards(d, hid) { return d.cards.filter(function (c) { return c.ent === ent().id && c.holder === hid; }); }
+    function bizCardCount(d, hid) { return holderCards(d, hid).filter(function (c) { return c.cardKind === 'business'; }).length; }
+    function nextHolderId(d) {
+        var n = (d.holders || []).length + 1, id = 'UH-' + String(n).padStart(2, '0');
+        while ((d.holders || []).filter(function (h) { return h.id === id; }).length) { n++; id = 'UH-' + String(n).padStart(2, '0'); }
+        return id;
+    }
+    var BIZ_MAX_PER_KYC = 5; /* 企业卡：每个 KYC 申请人最多共用 5 张卡 */
+
+    /* ---------- 卡状态：frozen > rejected > kyc(审核中) > active ---------- */
+    function cardSt(d, c) {
+        if (c.frozen) return 'frozen';
+        var h = holderOf(d, c.holder);
+        if (h && h.st === 'rejected') return 'rejected';
+        if (h && h.st === 'approved') return 'active';
+        return 'kyc';
+    }
+    var CARD_ST = { active: ['正常', 'bg-green-50 text-green-600'], kyc: ['KYC 审核中', 'bg-yellow-50 text-yellow-600'], rejected: ['KYC 已拒绝', 'bg-red-50 text-red-500'], frozen: ['已冻结', 'bg-red-50 text-red-500'] };
+
+    /* ---------- 卡可用额度 = min(卡月限额, 池余额, 池月度剩余)；非 active 为 0 ---------- */
     function cardAvail(d, c) {
+        if (cardSt(d, c) !== 'active') return 0;
         var p = poolOf(d, c.pool);
-        if (!p || c.frozen || p.frozen) return 0;
+        if (!p || p.frozen) return 0;
         return Math.max(0, Math.min(c.limit, p.bal, p.monthLimit - p.spentM));
     }
 
@@ -301,21 +329,23 @@
         }
         tb.innerHTML = list.map(function (c) {
             var p = poolOf(d, c.pool);
+            var st = cardSt(d, c);
             var av = cardAvail(d, c);
-            var stCls = c.frozen ? 'bg-red-50 text-red-500' : 'bg-green-50 text-green-600';
+            var h = holderOf(d, c.holder);
+            var stc = CARD_ST[st];
             return '<tr class="hover:bg-gray-50/60" data-no="' + esc(c.no) + '">'
                 + '<td class="py-3 px-5 border-t border-gray-50"><div class="dd-minicard uc' + (c.frozen ? ' frozen' : '') + '">'
                 + '<div class="mc-top"><span>Dingdang U 卡</span><b>' + (c.brand === 'Visa' ? 'VISA' : 'Mastercard') + '</b></div>'
                 + '<div class="mc-no">•••• ' + c.no.slice(-4) + '</div>'
                 + '<div class="mc-bot"><span>' + (c.type === 'offline' ? '线下消费卡' : '线上付款卡') + '</span><span class="mc-st">' + (c.frozen ? '已冻结' : '● 正常') + '</span></div></div></td>'
                 + '<td class="py-3 px-4 text-sm border-t border-gray-50"><span class="font-mono text-xs font-bold">' + esc(c.no) + '</span></td>'
-                + '<td class="py-3 px-4 text-sm border-t border-gray-50">' + (c.type === 'offline' ? '线下消费卡' : '线上付款卡') + '</td>'
+                + '<td class="py-3 px-4 text-sm border-t border-gray-50">' + (c.type === 'offline' ? '线下消费卡' : '线上付款卡') + '<span class="ml-1 text-[10px] px-1.5 py-0.5 rounded ' + (c.cardKind === 'business' ? 'bg-blue-50 text-accent2' : 'bg-purple-50 text-accent3') + '">' + (c.cardKind === 'business' ? '企业卡' : '个人卡') + '</span></td>'
                 + '<td class="py-3 px-4 text-sm border-t border-gray-50">' + (p ? esc(p.name) : '<span class="text-gray-300">未绑定</span>') + '</td>'
-                + '<td class="py-3 px-4 text-sm border-t border-gray-50">' + (c.owner ? esc(DDTeam.name(c.owner)) : '<span class="text-gray-300">—</span>') + '</td>'
+                + '<td class="py-3 px-4 text-sm border-t border-gray-50">' + (h ? esc(h.name) : '<span class="text-gray-300">—</span>') + (h && h.st === 'pending' ? '<span class="block text-[10px] text-yellow-600">KYC 待审核</span>' : h && h.st === 'rejected' ? '<span class="block text-[10px] text-red-500">KYC 已拒绝</span>' : '') + '</td>'
                 + '<td class="py-3 px-4 text-sm border-t border-gray-50 text-right">' + fmt(c.limit) + '</td>'
                 + '<td class="py-3 px-4 text-sm border-t border-gray-50 text-right font-bold ' + (av > 0 ? 'text-green-600' : 'text-red-500') + '">' + fmt(av) + ' USDT</td>'
-                + '<td class="py-3 px-4 text-sm border-t border-gray-50"><span class="px-2 py-0.5 rounded-full text-xs font-medium ' + stCls + '">' + (c.frozen ? '已冻结' : '正常') + '</span></td>'
-                + '<td class="py-3 px-5 text-sm border-t border-gray-50 text-right"><button class="text-xs font-bold text-gray-500 hover:text-dark" data-ca="toggle" data-no="' + esc(c.no) + '" type="button">' + (c.frozen ? '解冻' : '冻结') + '</button></td>'
+                + '<td class="py-3 px-4 text-sm border-t border-gray-50"><span class="px-2 py-0.5 rounded-full text-xs font-medium ' + stc[1] + '">' + stc[0] + '</span></td>'
+                + '<td class="py-3 px-5 text-sm border-t border-gray-50 text-right">' + (st === 'active' || st === 'frozen' ? '<button class="text-xs font-bold text-gray-500 hover:text-dark" data-ca="toggle" data-no="' + esc(c.no) + '" type="button">' + (c.frozen ? '解冻' : '冻结') + '</button>' : '') + '</td>'
                 + '</tr>';
         }).join('');
         tb.querySelectorAll('[data-ca]').forEach(function (b) {
@@ -484,25 +514,135 @@
                 DDUI.toast(pp.frozen ? '资金池已冻结' : '资金池已解冻', 'success');
             }, p.frozen ? '解冻' : '冻结');
     }
-    function cardForm() {
+    /* ---------- 开卡：第一步 选 个人卡/企业卡 → 第二步 KYC + 卡参数 ---------- */
+    function cardForm(preKind) {
         var d = uc(), pools = myPools(d).filter(function (p) { return !p.frozen; });
         if (!myPools(d).length) { DDUI.toast('请先创建资金池，再开通 U 卡', 'error'); return; }
         if (!pools.length) { DDUI.toast('所有资金池均已冻结，请先解冻', 'error'); return; }
+        DDUI.modal({
+            title: '开通 U 卡 · 选择卡类型', width: '520px',
+            body: '<p class="text-xs text-gray-400 mb-3">U 卡开卡需完成 KYC：个人卡一张卡对应一个 KYC；企业卡完成 KYB+KYC 后，每个 KYC 申请人最多共用 5 张卡。</p>'
+                + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">'
+                + '<label style="border:1px solid #e5e7eb;border-radius:8px;padding:14px;cursor:pointer" id="nk-p-wrap"><input type="radio" name="nk-kind" value="personal" ' + (preKind !== 'business' ? 'checked' : '') + '/> <b>个人卡</b><p style="font-size:12px;color:#9ca3af;margin-top:4px">简单 KYC：姓名 / 地址 / 邮箱 / 证件照片 / 自拍<br>一张卡对应一个 KYC</p></label>'
+                + '<label style="border:1px solid #e5e7eb;border-radius:8px;padding:14px;cursor:pointer" id="nk-b-wrap"><input type="radio" name="nk-kind" value="business" ' + (preKind === 'business' ? 'checked' : '') + '/> <b>企业卡</b><p style="font-size:12px;color:#9ca3af;margin-top:4px">需主体完成 KYB+KYC<br>每个 KYC 申请人最多共用 5 张卡</p></label>'
+                + '</div>',
+            actions: [{ text: '取消' }, { text: '下一步', type: 'primary', onClick: function (close, body) {
+                var kind = body.querySelector('input[name="nk-kind"]:checked').value;
+                close();
+                if (kind === 'personal') kycForm('personal', null);
+                else bizHolderStep();
+            } }]
+        });
+    }
+    /* 企业卡：主体 KYB 检查 + 选择 KYC 申请人（<5 张）或新建 */
+    function bizHolderStep() {
+        var e = ent();
+        if (e.status !== 'active') { DDUI.toast('企业卡需主体先完成 KYB+KYC（当前主体：' + (e.status === 'review' ? '审核中' : '未完成') + '），请先在「KYB 认证」完成企业认证', 'error'); return; }
+        var d = uc();
+        var av = holders(d).filter(function (h) { return h.st === 'approved'; });
+        var rows = av.map(function (h) {
+            var n = bizCardCount(d, h.id), full = n >= BIZ_MAX_PER_KYC;
+            return '<option value="' + h.id + '"' + (full ? ' disabled' : '') + '>' + esc(h.name) + '（' + (h.kind === 'business' ? '企业' : '个人') + ' KYC · 名下企业卡 ' + n + '/' + BIZ_MAX_PER_KYC + (full ? ' · 已达上限' : '') + '）</option>';
+        }).join('');
+        DDUI.modal({
+            title: '开通企业卡 · 选择 KYC 申请人', width: '520px',
+            body: '<div class="ddui-field"><label class="ddui-label">KYC 申请人（企业卡共用一个 KYC，最多 ' + BIZ_MAX_PER_KYC + ' 张）</label>'
+                + '<select class="ddui-select" id="bh-holder">' + rows + '</select>'
+                + '<p class="text-xs text-gray-400 mt-1">已达 ' + BIZ_MAX_PER_KYC + ' 张上限的申请人不可再选，需新建 KYC 申请人。</p></div>',
+            actions: [{ text: '取消' }, { text: '新建 KYC 申请人', onClick: function (close) { close(); kycForm('business', null); } }, { text: '下一步', type: 'primary', onClick: function (close, body) {
+                var hid = body.querySelector('#bh-holder').value;
+                if (!hid) { DDUI.toast('无可用申请人，请新建 KYC 申请人', 'error'); return; }
+                close(); cardParamForm('business', hid);
+            } }]
+        });
+    }
+    /* KYC 表单（截图同款：联系信息 + 证件 + 照片上传），成功后进卡参数 */
+    function kycForm(kind, doneHolder) {
+        var isP = kind === 'personal';
+        var body =
+            '<div style="max-height:56vh;overflow-y:auto;padding-right:4px">'
+            + '<div class="ddui-field"><label class="ddui-label">姓名（与证件一致）</label><input class="ddui-input" id="kf-name" placeholder="如：ZHANG SAN"/></div>'
+            + '<div class="ddui-field"><label class="ddui-label">邮箱</label><input class="ddui-input" id="kf-email" type="email" placeholder="name@example.com"/></div>'
+            + '<div class="ddui-field"><label class="ddui-label">手机号</label><div style="display:flex;gap:8px"><select class="ddui-select" id="kf-cc" style="width:110px;flex:none"><option>+44</option><option>+39</option><option>+86</option><option>+1</option></select><input class="ddui-input" id="kf-phone" placeholder="7445351907" style="flex:1"/></div></div>'
+            + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><div class="ddui-field"><label class="ddui-label">国家</label><select class="ddui-select" id="kf-country"><option>英国</option><option>意大利</option><option>法国</option><option>德国</option><option>西班牙</option></select></div>'
+            + '<div class="ddui-field"><label class="ddui-label">城市</label><input class="ddui-input" id="kf-city" placeholder="伦敦市"/></div></div>'
+            + '<div style="display:grid;grid-template-columns:1fr 2fr;gap:8px"><div class="ddui-field"><label class="ddui-label">邮编</label><input class="ddui-input" id="kf-zip" placeholder="E14 5RE"/></div>'
+            + '<div class="ddui-field"><label class="ddui-label">地址</label><input class="ddui-input" id="kf-addr" placeholder="30 Churchill Place"/></div></div>'
+            + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><div class="ddui-field"><label class="ddui-label">国籍</label><select class="ddui-select" id="kf-nation"><option>中国</option><option>意大利</option><option>英国</option><option>法国</option><option>德国</option><option>摩尔多瓦共和国</option><option>其他</option></select></div>'
+            + '<div class="ddui-field"><label class="ddui-label">SSN（选填）</label><input class="ddui-input" id="kf-ssn" placeholder=""/></div></div>'
+            + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><div class="ddui-field"><label class="ddui-label">证件类型</label><select class="ddui-select" id="kf-idtype"><option>护照</option><option>身份证</option><option>驾照</option></select></div>'
+            + '<div class="ddui-field"><label class="ddui-label">证件号码</label><input class="ddui-input" id="kf-idno" placeholder="AB0866941"/></div></div>'
+            + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><div class="ddui-field"><label class="ddui-label">证件签发日</label><input class="ddui-input" id="kf-issue" type="date"/></div>'
+            + '<div class="ddui-field"><label class="ddui-label">证件到期日</label><input class="ddui-input" id="kf-expiry" type="date"/></div></div>'
+            + '<div class="ddui-field"><label class="ddui-label">证件照片</label><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">'
+            + '<button class="ddui-input" id="kf-front-btn" type="button" style="text-align:left;color:#9ca3af">＋ 证件正面</button>'
+            + '<button class="ddui-input" id="kf-back-btn" type="button" style="text-align:left;color:#9ca3af">＋ 证件背面</button></div>'
+            + '<input type="file" id="kf-front" accept=".jpg,.jpeg,.png,.pdf" style="display:none"/><input type="file" id="kf-back" accept=".jpg,.jpeg,.png,.pdf" style="display:none"/></div>'
+            + '<div class="ddui-field"><label class="ddui-label">人脸照（手持证件自拍）</label><button class="ddui-input" id="kf-selfie-btn" type="button" style="text-align:left;color:#9ca3af;width:100%">＋ 上传自拍</button><input type="file" id="kf-selfie" accept=".jpg,.jpeg,.png" style="display:none"/></div>'
+            + '<p class="ddui-err" id="kf-err" style="display:none"></p></div>';
+        DDUI.modal({
+            title: isP ? '个人卡 KYC（新建持卡人）' : '企业卡 · 新建 KYC 申请人', width: '640px',
+            body: body,
+            onOpen: function (bd) {
+                [['front', '证件正面'], ['back', '证件背面'], ['selfie', '自拍']].forEach(function (x) {
+                    var inp = bd.querySelector('#kf-' + x[0]), btn = bd.querySelector('#kf-' + x[0] + '-btn');
+                    btn.onclick = function () { inp.click(); };
+                    inp.onchange = function () { btn.textContent = inp.files[0] ? '✓ ' + inp.files[0].name : '＋ ' + x[1]; btn.style.color = inp.files[0] ? '#16a34a' : '#9ca3af'; };
+                });
+            },
+            actions: [{ text: '取消' }, { text: isP ? '新建持卡人并继续' : '提交 KYC 并继续', type: 'primary', onClick: function (close, bd) {
+                var g = function (id) { return (bd.querySelector(id) || {}).value ? bd.querySelector(id).value.trim() : ''; };
+                var f = {
+                    name: g('#kf-name'), email: g('#kf-email'), cc: g('#kf-cc'), phone: g('#kf-phone'),
+                    country: g('#kf-country'), city: g('#kf-city'), zip: g('#kf-zip'), addr: g('#kf-addr'),
+                    nationality: g('#kf-nation'), ssn: g('#kf-ssn'), idType: g('#kf-idtype'), idNo: g('#kf-idno'),
+                    idIssue: g('#kf-issue'), idExpiry: g('#kf-expiry'),
+                    docFront: (bd.querySelector('#kf-front').files[0] || {}).name || '',
+                    docBack: (bd.querySelector('#kf-back').files[0] || {}).name || '',
+                    selfie: (bd.querySelector('#kf-selfie').files[0] || {}).name || ''
+                };
+                function fail(m) { var e = bd.querySelector('#kf-err'); e.textContent = m; e.style.display = 'block'; }
+                if (f.name.length < 2) return fail('请填写与证件一致的姓名');
+                if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email)) return fail('请输入正确的邮箱');
+                if (!/^\d{6,15}$/.test(f.phone)) return fail('请输入 6-15 位数字手机号');
+                if (!f.city || !f.zip || !f.addr) return fail('请填写城市、邮编与地址');
+                if (f.idNo.length < 5) return fail('证件号码至少 5 位');
+                if (!f.idIssue || !f.idExpiry) return fail('请选择证件签发日与到期日');
+                if (f.idExpiry <= f.idIssue) return fail('证件到期日必须晚于签发日');
+                if (f.idExpiry <= now().slice(0, 10)) return fail('证件已过期，请上传有效证证件');
+                if (!f.docFront || !f.docBack) return fail('请上传证件正面与背面照片');
+                if (!f.selfie) return fail('请上传手持证件自拍');
+                var d = uc();
+                var h = { id: nextHolderId(d), ent: ent().id, kind: kind, st: 'pending', reason: '', ts: now() };
+                for (var k in f) h[k] = f[k];
+                d.holders = d.holders || []; d.holders.push(h);
+                ucLog(d, '提交 KYC', 0, h.name + '（' + (isP ? '个人卡' : '企业卡') + ' · ' + h.id + '）');
+                ucWrite(d); close();
+                DDUI.toast('KYC 已提交，平台审核中（演示：后台「客户卡台」审批后生效）', 'success');
+                cardParamForm(kind, h.id);
+            } }]
+        });
+    }
+    /* 卡参数（卡面类型/绑池/限额）→ 建卡 */
+    function cardParamForm(kind, holderId) {
+        var d = uc(), pools = myPools(d).filter(function (p) { return !p.frozen; });
         var opts = pools.map(function (p) {
             return '<option value="' + p.id + '">' + esc(p.name) + '（余额 ' + fmt(p.bal) + ' USDT）</option>';
         }).join('');
         var owners = '<option value="">暂不关联</option>' + DDTeam.load().map(function (m) {
             return '<option value="' + m.id + '">' + esc(m.name) + '（' + esc(m.role) + '）</option>';
         }).join('');
+        var h = holderOf(d, holderId);
         DDUI.modal({
-            title: '开通 U 卡', width: '520px',
-            body: '<div class="ddui-field"><label class="ddui-label">卡类型</label>'
+            title: '开通' + (kind === 'business' ? '企业卡' : '个人卡'), width: '520px',
+            body: '<div class="ddui-kv"><span>KYC 申请人</span><b>' + esc(h ? h.name : '') + '（' + (h ? h.id : '') + ' · ' + (h && h.st === 'approved' ? '已通过' : '审核中') + '）</b></div>'
+                + '<div class="ddui-field" style="margin-top:12px"><label class="ddui-label">卡类型</label>'
                 + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">'
-                + '<label style="border:1px solid #e5e7eb;border-radius:8px;padding:12px;cursor:pointer"><div style="border-radius:6px;margin-bottom:8px;height:64px;background:linear-gradient(135deg,#26A17B,#145c44);display:flex;align-items:center;justify-content:center;color:#fff;font-weight:800">₮ USDT</div><input type="radio" name="nc-type" value="online" checked/> <b>线上付款卡</b><p style="font-size:12px;color:#9ca3af;margin-top:4px">仅限线上消费</p></label>'
-                + '<label style="border:1px solid #e5e7eb;border-radius:8px;padding:12px;cursor:pointer"><div style="border-radius:6px;margin-bottom:8px;height:64px;background:linear-gradient(135deg,#3f3f46,#18181b);display:flex;align-items:center;justify-content:center;color:#fff;font-weight:800">₮ USDT</div><input type="radio" name="nc-type" value="offline"/> <b>线下消费卡</b><p style="font-size:12px;color:#9ca3af;margin-top:4px">可绑 Apple Pay / Google Pay</p></label></div></div>'
+                + '<label style="border:1px solid #e5e7eb;border-radius:8px;padding:12px;cursor:pointer"><div style="border-radius:6px;margin-bottom:8px;height:64px;background:linear-gradient(135deg,#382b1b,#4d3c22);display:flex;align-items:center;justify-content:center;color:#FFD008;font-weight:800">₮ USDT</div><input type="radio" name="nc-type" value="online" checked/> <b>线上付款卡</b><p style="font-size:12px;color:#9ca3af;margin-top:4px">仅限线上消费</p></label>'
+                + '<label style="border:1px solid #e5e7eb;border-radius:8px;padding:12px;cursor:pointer"><div style="border-radius:6px;margin-bottom:8px;height:64px;background:linear-gradient(135deg,#3f3f46,#18181b);display:flex;align-items:center;justify-content:center;color:#FFD008;font-weight:800">₮ USDT</div><input type="radio" name="nc-type" value="offline"/> <b>线下消费卡</b><p style="font-size:12px;color:#9ca3af;margin-top:4px">可绑 Apple Pay / Google Pay</p></label></div></div>'
                 + '<div class="ddui-field"><label class="ddui-label">绑定资金池</label><select class="ddui-select" id="nc-pool">' + opts + '</select></div>'
                 + '<div class="ddui-field"><label class="ddui-label">卡月限额（USDT）</label><input class="ddui-input" id="nc-limit" type="number" min="1" value="5000"/></div>'
-                + '<div class="ddui-field"><label class="ddui-label">持卡人</label><select class="ddui-select" id="nc-owner">' + owners + '</select></div>',
+                + '<div class="ddui-field"><label class="ddui-label">团队使用人</label><select class="ddui-select" id="nc-owner">' + owners + '</select></div>',
             actions: [{ text: '取消' }, { text: '确认开卡', type: 'primary', onClick: function (close, body) {
                 var limit = parseFloat(body.querySelector('#nc-limit').value) || 0;
                 if (limit <= 0) { DDUI.toast('请填写卡月限额', 'error'); return; }
@@ -512,15 +652,17 @@
                     no: '5399 **** **** ' + last4, ent: ent().id,
                     brand: Math.random() > 0.5 ? 'Visa' : 'Mastercard',
                     type: body.querySelector('input[name="nc-type"]:checked').value,
+                    cardKind: kind, holder: holderId,
                     pool: body.querySelector('#nc-pool').value,
-                    limit: limit, frozen: false,
+                    limit: limit, limitTx: Math.min(2000, limit), limitDay: Math.min(5000, limit), frozen: false,
                     owner: body.querySelector('#nc-owner').value, ts: now().slice(0, 10)
                 };
                 d0.cards.push(card);
                 var p = poolOf(d0, card.pool);
-                ucLog(d0, '开通 U 卡', 0, card.no + ' → ' + (p ? p.name : ''));
+                ucLog(d0, '开通 U 卡', 0, card.no + ' → ' + (p ? p.name : '') + ' · ' + (kind === 'business' ? '企业卡' : '个人卡'));
                 ucWrite(d0); close(); render();
-                DDUI.toast('U 卡 ' + card.no.slice(-4) + ' 已开通，可消费额度 ' + fmt(cardAvail(d0, card)) + ' USDT', 'success');
+                var st = cardSt(d0, card);
+                DDUI.toast(st === 'active' ? 'U 卡 ' + card.no.slice(-4) + ' 已开通，可消费额度 ' + fmt(cardAvail(d0, card)) + ' USDT' : 'U 卡 ' + card.no.slice(-4) + ' 已创建，KYC 审核通过后即可消费', 'success');
             } }]
         });
     }
@@ -529,7 +671,12 @@
     document.querySelectorAll('#uc-tabs button').forEach(function (b) { b.onclick = function () { setView(b.dataset.v); }; });
     document.querySelectorAll('#uc-tx-filter button').forEach(function (b) { b.onclick = function () { txFilter = b.dataset.f; renderTx(uc(), hub().deps || []); }; });
     document.getElementById('uc-new-pool').onclick = poolForm;
-    document.getElementById('uc-new-card').onclick = cardForm;
+    document.getElementById('uc-new-card').onclick = function () { cardForm(); };
+    /* 注册页「仅开卡」引导：?open=personal / ?open=business 自动弹出开卡 */
+    (function () {
+        var op = new URLSearchParams(location.search).get('open');
+        if (op === 'personal' || op === 'business') setTimeout(function () { cardForm(op); }, 400);
+    })();
     document.getElementById('uc-copy').onclick = function () {
         try { navigator.clipboard.writeText(hub().wallet.addr); DDUI.toast('地址已复制', 'success'); } catch (err) { DDUI.toast(hub().wallet.addr, 'info'); }
     };
